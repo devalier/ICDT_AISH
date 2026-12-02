@@ -37,6 +37,27 @@ def _strip_reasoning(text: str) -> str:
     return _THINK.sub("", text, count=1)
 
 
+def _content_text(content) -> str:
+    """The reply text. Most servers send a string; Mistral (Magistral and newer API versions)
+    and some others send a list of typed chunks, e.g. [{"type": "thinking", ...},
+    {"type": "text", "text": "..."}]. Only the text chunks are the answer: thinking chunks are
+    reasoning and must not be scored."""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for chunk in content:
+            if isinstance(chunk, str):
+                parts.append(chunk)
+            elif isinstance(chunk, dict) and chunk.get("type") in (None, "text", "output_text"):
+                if isinstance(chunk.get("text"), str):
+                    parts.append(chunk["text"])
+        return "".join(parts)
+    raise TypeError(f"unexpected content type {type(content).__name__}")
+
+
 def _error_detail(response: httpx.Response) -> str:
     """The provider's own error message, so a 400/403 says what was actually wrong."""
     try:
@@ -158,7 +179,7 @@ async def _post_chat(
             err = choice["error"]
             raise ProviderError(f"upstream model error: {err.get('message') if isinstance(err, dict) else err}"[:300],
                                 retryable=True)
-        text = _strip_reasoning(choice["message"].get("content") or "")
+        text = _strip_reasoning(_content_text(choice["message"].get("content")))
         finish = choice.get("finish_reason") or ""
     except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise ProviderError("model endpoint returned an unrecognised response shape") from exc
