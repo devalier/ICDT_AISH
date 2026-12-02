@@ -34,7 +34,10 @@ CLOUD_HOST_SUFFIXES = (
 
 # Hosts named by a dedicated provider, to point the user at it.
 DEDICATED = {"fireworks.ai": "fireworks", "openrouter.ai": "openrouter", "openai.com": "openai",
-             "anthropic.com": "anthropic", "deepseek.com": "deepseek"}
+             "anthropic.com": "anthropic", "deepseek.com": "deepseek", "mistral.ai": "mistral",
+             "generativelanguage.googleapis.com": "gemini", "groq.com": "groq",
+             "together.xyz": "together", "x.ai": "xai", "cerebras.ai": "cerebras",
+             "deepinfra.com": "deepinfra", "router.huggingface.co": "huggingface"}
 
 _TTL = 300.0
 _lookup = socket.getaddrinfo  # replaced in tests, which must not depend on real DNS

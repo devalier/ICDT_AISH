@@ -60,6 +60,7 @@ class Adapter(Protocol):
 # judge one. ``endpoint`` says whether the form asks for a URL ("required", "optional" or
 # "none": the provider's own fixed API, so a key is never sent anywhere else). ``catalog`` says
 # whether the model list can be browsed without a key ("public") or needs one ("key").
+# "preset": an OpenAI-compatible cloud service whose ``default_endpoint`` fills the form.
 PROVIDERS: dict[str, dict] = {
     "anthropic": {
         "label": "Anthropic (Claude)",
@@ -121,13 +122,69 @@ PROVIDERS: dict[str, dict] = {
     },
 }
 
+# Public cloud services that speak the OpenAI chat API. Choosing one fills in its endpoint,
+# which the user may overwrite (a regional or proxy URL); a blank endpoint means the default.
+_PRESETS = [
+    ("mistral", "Mistral AI", "https://api.mistral.ai/v1",
+     "Cloud. Model id such as mistral-large-latest or magistral-medium-latest."),
+    ("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai",
+     "Cloud, Google AI Studio key. Model id such as gemini-2.5-flash."),
+    ("groq", "Groq", "https://api.groq.com/openai/v1",
+     "Cloud. Model id such as llama-3.3-70b-versatile."),
+    ("together", "Together AI", "https://api.together.xyz/v1",
+     "Cloud. Model id such as meta-llama/Llama-3.3-70B-Instruct-Turbo."),
+    ("xai", "xAI (Grok)", "https://api.x.ai/v1", "Cloud. Model id such as grok-4."),
+    ("cerebras", "Cerebras", "https://api.cerebras.ai/v1", "Cloud. Model id such as llama-3.3-70b."),
+    ("deepinfra", "DeepInfra", "https://api.deepinfra.com/v1/openai",
+     "Cloud. Model id such as meta-llama/Llama-3.3-70B-Instruct."),
+    ("huggingface", "Hugging Face Inference", "https://router.huggingface.co/v1",
+     "Cloud, Hugging Face token. Model id such as meta-llama/Llama-3.3-70B-Instruct."),
+]
+_on_prem = PROVIDERS.pop("openai_compatible")
+for _pid, _label, _url, _hint in _PRESETS:
+    PROVIDERS[_pid] = {
+        "label": _label,
+        "requires_endpoint": False,
+        "requires_key": True,
+        "cloud": True,
+        "endpoint": "preset",
+        "default_endpoint": _url,
+        "catalog": "key",
+        "hint": _hint + " The endpoint is filled in; change it only if you use another URL.",
+    }
+PROVIDERS["openai_compatible"] = _on_prem   # keep on-prem last in the list
+PROVIDERS["openai"]["default_endpoint"] = "https://api.openai.com/v1"
+PROVIDERS["deepseek"]["default_endpoint"] = "https://api.deepseek.com"
+# Published key formats, used only in the browser to suggest the provider (and so the
+# endpoint) as a key is pasted; the key itself is never sent anywhere for this. Mistral and
+# DeepInfra keys are plain random strings and cannot be recognised.
+KEY_PATTERNS = {
+    "anthropic": [r"^sk-ant-"],
+    "openrouter": [r"^sk-or-"],
+    "openai": [r"^sk-(proj|svcacct|admin)-", r"^sk-[A-Za-z0-9]{48}$"],
+    "deepseek": [r"^sk-[0-9a-f]{32}$"],
+    "fireworks": [r"^fw_"],
+    "gemini": [r"^AIza[0-9A-Za-z_-]{35}$"],
+    "xai": [r"^xai-"],
+    "groq": [r"^gsk_"],
+    "together": [r"^tgp_"],
+    "cerebras": [r"^csk-"],
+    "huggingface": [r"^hf_"],
+}
+for _pid, _patterns in KEY_PATTERNS.items():
+    PROVIDERS[_pid]["key_patterns"] = _patterns
+PRESET_PROVIDERS = frozenset(p for p, spec in PROVIDERS.items() if spec["endpoint"] == "preset")
+
 CLOUD_PROVIDERS = frozenset(p for p, spec in PROVIDERS.items() if spec["cloud"])
 
 
 def get_adapter(provider_id: str) -> Adapter:
     from .anthropic_adapter import AnthropicAdapter
     from .openai_adapter import (DeepSeekAdapter, FireworksAdapter, OpenAIAdapter,
-                                 OpenAICompatibleAdapter, OpenRouterAdapter)
+                                 OpenAICompatibleAdapter, OpenRouterAdapter, PresetAdapter)
+
+    if provider_id in PRESET_PROVIDERS:
+        return PresetAdapter(provider_id, PROVIDERS[provider_id]["default_endpoint"])
 
     adapters: dict[str, Adapter] = {
         "anthropic": AnthropicAdapter(),

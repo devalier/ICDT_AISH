@@ -310,3 +310,30 @@ class OpenAICompatibleAdapter:
             timeout=timeout,
             verify_endpoint=True,
         )
+
+
+class PresetAdapter:
+    """A public cloud service on the OpenAI chat API (Mistral, Gemini, Groq, ...). The endpoint
+    defaults to the service's own; a user-supplied URL is vetted like any other."""
+
+    requires_endpoint = False
+    requires_key = True
+
+    def __init__(self, provider_id: str, default_endpoint: str):
+        self.provider_id = provider_id
+        self.default_endpoint = default_endpoint
+
+    async def generate(self, *, model, prompt, system, api_key, endpoint, params, timeout) -> Completion:
+        if not api_key:
+            raise ProviderError("an API key is required for this provider")
+        url = (endpoint or "").strip() or self.default_endpoint
+        return await _post_chat(
+            base_url=url,
+            api_key=api_key,
+            model=model,
+            prompt=prompt,
+            system=system,
+            params=params,
+            timeout=timeout,
+            verify_endpoint=url.rstrip("/") != self.default_endpoint.rstrip("/"),
+        )
