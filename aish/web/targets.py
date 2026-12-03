@@ -151,13 +151,16 @@ def create_target(
         return fail("This provider requires an API key.")
     if spec["requires_endpoint"] and not endpoint:
         return fail("An on-prem model needs its endpoint URL.")
+    if spec.get("endpoint") == "preset" and not endpoint:
+        endpoint = spec["default_endpoint"]
+        form["endpoint"] = endpoint
     if spec.get("endpoint") == "none":
         # Fireworks, OpenRouter and Anthropic are called on their own fixed API only, so a key
         # entered here can never be sent to another host.
         endpoint = ""
         form["endpoint"] = ""
     endpoint_warning = ""
-    if endpoint:
+    if endpoint and endpoint.rstrip("/") != spec.get("default_endpoint", "").rstrip("/"):
         check = validate_endpoint(endpoint)
         if not check.ok and not check.unresolved:
             return fail(f"Endpoint rejected: {check.reason}")

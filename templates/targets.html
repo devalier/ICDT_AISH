@@ -97,7 +97,7 @@
         <select id="provider" name="provider" required data-provider-select>
           {% for pid, spec in providers.items() %}
             <option value="{{ pid }}" {% if form.provider == pid %}selected{% endif %}
-                    data-endpoint="{{ spec.endpoint }}" data-catalog="{{ spec.catalog }}"
+                    data-endpoint="{{ spec.endpoint }}" data-default-endpoint="{{ spec.default_endpoint|default('') }}" data-key-patterns="{{ (spec.key_patterns or [])|join(' ') }}" data-catalog="{{ spec.catalog }}"
                     data-cloud="{{ 'yes' if spec.cloud else 'no' }}" data-hint="{{ spec.hint }}">{{ spec.label }}</option>
           {% endfor %}
         </select>
@@ -114,13 +114,14 @@
       </div>
 
       <div class="span-2" data-endpoint-field>
-        <label for="endpoint">Endpoint URL <span class="hint">Required on-prem. Loopback, link-local and metadata addresses are refused.</span></label>
+        <label for="endpoint">Endpoint URL <span class="hint">Filled in for known cloud services; change it if you use another URL. Required on-prem. Loopback, link-local and metadata addresses are refused.</span></label>
         <input id="endpoint" name="endpoint" type="url" maxlength="400"
                value="{{ form.endpoint|default('') }}" placeholder="https://llm.internal.example/v1">
       </div>
       <div>
-        <label for="api_key">API key <span class="hint">Blank for an unauthenticated on-prem endpoint.</span></label>
-        <input id="api_key" name="api_key" type="password" autocomplete="new-password" maxlength="500">
+        <label for="api_key">API key <span class="hint">Pasting a key picks its provider and endpoint when the key format is recognisable. Blank for an unauthenticated on-prem endpoint.</span></label>
+        <input id="api_key" name="api_key" type="password" autocomplete="new-password" maxlength="500" data-key-detect>
+        <div class="hint" data-key-note></div>
       </div>
 
       <div class="span-2">

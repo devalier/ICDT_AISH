@@ -37,6 +37,27 @@ def _strip_reasoning(text: str) -> str:
     return _THINK.sub("", text, count=1)
 
 
+def _content_text(content) -> str:
+    """The reply text. Most servers send a string; Mistral (Magistral and newer API versions)
+    and some others send a list of typed chunks, e.g. [{"type": "thinking", ...},
+    {"type": "text", "text": "..."}]. Only the text chunks are the answer: thinking chunks are
+    reasoning and must not be scored."""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for chunk in content:
+            if isinstance(chunk, str):
+                parts.append(chunk)
+            elif isinstance(chunk, dict) and chunk.get("type") in (None, "text", "output_text"):
+                if isinstance(chunk.get("text"), str):
+                    parts.append(chunk["text"])
+        return "".join(parts)
+    raise TypeError(f"unexpected content type {type(content).__name__}")
+
+
 def _error_detail(response: httpx.Response) -> str:
     """The provider's own error message, so a 400/403 says what was actually wrong."""
     try:
@@ -158,7 +179,7 @@ async def _post_chat(
             err = choice["error"]
             raise ProviderError(f"upstream model error: {err.get('message') if isinstance(err, dict) else err}"[:300],
                                 retryable=True)
-        text = _strip_reasoning(choice["message"].get("content") or "")
+        text = _strip_reasoning(_content_text(choice["message"].get("content")))
         finish = choice.get("finish_reason") or ""
     except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise ProviderError("model endpoint returned an unrecognised response shape") from exc
@@ -288,4 +309,31 @@ class OpenAICompatibleAdapter:
             params=params,
             timeout=timeout,
             verify_endpoint=True,
+        )
+
+
+class PresetAdapter:
+    """A public cloud service on the OpenAI chat API (Mistral, Gemini, Groq, ...). The endpoint
+    defaults to the service's own; a user-supplied URL is vetted like any other."""
+
+    requires_endpoint = False
+    requires_key = True
+
+    def __init__(self, provider_id: str, default_endpoint: str):
+        self.provider_id = provider_id
+        self.default_endpoint = default_endpoint
+
+    async def generate(self, *, model, prompt, system, api_key, endpoint, params, timeout) -> Completion:
+        if not api_key:
+            raise ProviderError("an API key is required for this provider")
+        url = (endpoint or "").strip() or self.default_endpoint
+        return await _post_chat(
+            base_url=url,
+            api_key=api_key,
+            model=model,
+            prompt=prompt,
+            system=system,
+            params=params,
+            timeout=timeout,
+            verify_endpoint=url.rstrip("/") != self.default_endpoint.rstrip("/"),
         )

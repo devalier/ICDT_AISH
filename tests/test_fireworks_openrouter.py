@@ -297,3 +297,17 @@ def test_restricted_suites_refuse_both_providers(client, register, monkeypatch):
     get_settings.cache_clear()
     with pytest.raises(Exception, match="restricted"):
         judge.require_configured(restricted=True)
+
+
+@pytest.mark.parametrize("content,answer", [
+    # Mistral Magistral / newer API versions: typed chunks, thinking first.
+    ([{"type": "thinking", "thinking": [{"type": "text", "text": "Maybe A."}]},
+      {"type": "text", "text": "The answer is B"}], "The answer is B"),
+    ([{"type": "text", "text": "Part one, "}, {"type": "text", "text": "part two"}], "Part one, part two"),
+    ([], ""),
+    (None, ""),
+])
+def test_content_sent_as_a_list_of_chunks_is_read_as_text(mock_http, content, answer):
+    state, _ = mock_http
+    state["handler"] = lambda r: chat_reply(content)
+    assert generate("fireworks").text == answer   # same parser for every OpenAI-style provider

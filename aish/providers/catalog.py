@@ -10,7 +10,7 @@ from __future__ import annotations
 import httpx
 
 from ..security import validate_endpoint
-from .base import ProviderError
+from .base import PROVIDERS, ProviderError
 
 _DEFAULT_BASES = {
     "openai": "https://api.openai.com/v1",
@@ -161,13 +161,14 @@ async def list_models(
 ) -> list[str]:
     if provider in ("openrouter", "fireworks"):
         return [e["id"] for e in await list_model_entries(provider, api_key, endpoint, timeout)]
-    if provider not in _DEFAULT_BASES and provider != "openai_compatible":
+    default = _DEFAULT_BASES.get(provider) or PROVIDERS.get(provider, {}).get("default_endpoint", "")
+    if not default and provider != "openai_compatible":
         raise ProviderError(f"unknown provider {provider!r}")
 
-    base = (endpoint or _DEFAULT_BASES.get(provider, "")).rstrip("/")
+    base = (endpoint or default).rstrip("/")
     if not base:
         raise ProviderError("an endpoint URL is required to list models")
-    if endpoint or provider == "openai_compatible":
+    if provider == "openai_compatible" or (endpoint and base != default.rstrip("/")):
         check = validate_endpoint(base)
         if not check.ok:
             raise ProviderError(f"endpoint rejected: {check.reason}")
@@ -197,6 +198,9 @@ async def list_models(
     body = _check(response)
     try:
         ids = sorted({str(m["id"]) for m in body["data"]})
+        if provider == "gemini":
+            # Google lists "models/gemini-..."; the chat API is documented with the bare id.
+            ids = sorted({i.removeprefix("models/") for i in ids})
     except (KeyError, TypeError) as exc:
         raise ProviderError("provider returned an unrecognised model list") from exc
     return ids

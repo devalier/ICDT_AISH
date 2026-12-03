@@ -133,9 +133,17 @@ key is encrypted at rest and never shown again.
 | Anthropic, OpenAI, DeepSeek | from the provider, with the key | |
 | **Fireworks AI** | Fireworks' serverless catalogue, with the key; each entry shows its name, context size and any retirement date | Any id Fireworks accepts also works, including models and deployments in the user's own account (`accounts/<you>/...`) |
 | **OpenRouter** | OpenRouter's public catalogue (can be browsed before entering a key), with name, context size and price per 1M tokens | Requests go only to upstream providers that do not store or train on prompts (`AISH_OPENROUTER_DATA_COLLECTION=deny`, the default). A prompt blocked by OpenRouter's moderation is recorded as a refusal |
-| On-prem / OpenAI-compatible | from the endpoint | The only provider that takes a URL from the form |
+| **Mistral AI, Google Gemini, Groq, Together AI, xAI (Grok), Cerebras, DeepInfra, Hugging Face** | from the provider, with the key | OpenAI-compatible cloud services. Choosing one fills in its endpoint, which the user may overwrite (a regional or proxy URL) |
+| On-prem / OpenAI-compatible | from the endpoint | Any server speaking `/v1/chat/completions`; a public URL here still counts as public cloud |
 
-Fireworks and OpenRouter are always called on their own fixed APIs, so a key entered for them can
+**The key picks the provider.** Pasting a key whose published format is recognisable selects its
+provider, and so its endpoint, in the browser (the key is not sent anywhere for this): `sk-ant-`
+Anthropic, `sk-or-` OpenRouter, `sk-proj-` OpenAI, `sk-` + 32 hex DeepSeek, `fw_` Fireworks, `AIza`
+Gemini, `xai-` xAI, `gsk_` Groq, `tgp_` Together, `csk-` Cerebras, `hf_` Hugging Face. Mistral and
+DeepInfra keys have no prefix, so for those the provider is chosen by hand. Either field can be changed
+afterwards; a URL the user typed is never overwritten.
+
+Anthropic, Fireworks and OpenRouter are always called on their own fixed APIs, so a key entered for them can
 never be sent to another host. Both are cloud providers, so the restricted Safety (AILuminate) suite
 refuses them as the model under test unless the user allows it (see below), and always refuses them as
 the judge. Either can be used as the judge for unrestricted suites

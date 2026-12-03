@@ -99,12 +99,61 @@
     var opt = select.options[select.selectedIndex];
     if (hint) hint.textContent = opt.getAttribute("data-hint") || "";
     if (endpointField) endpointField.hidden = opt.getAttribute("data-endpoint") === "none";
+    var input = form.elements["endpoint"];
+    if (input) {
+      // Replace the field only if it is empty or still holds another provider's default,
+      // so a URL the user typed is never overwritten.
+      var defaults = Array.prototype.map.call(select.options, function (o) {
+        return o.getAttribute("data-default-endpoint") || "";
+      });
+      var current = input.value.trim();
+      if (!current || defaults.indexOf(current) !== -1) {
+        input.value = opt.getAttribute("data-default-endpoint") || "";
+      }
+      input.placeholder = opt.getAttribute("data-default-endpoint") || "https://llm.internal.example/v1";
+    }
     list.textContent = "";
     status.textContent = opt.getAttribute("data-catalog") === "public"
       ? "You can load this provider's model list before entering a key."
       : "Paste your API key, then load the models it can use.";
   }
   if (select) { select.addEventListener("change", onProvider); onProvider(); }
+
+  // A pasted key whose format names its provider selects that provider (which fills in the
+  // endpoint). Runs in the browser only; the user can still change either field.
+  var keyInput = form.querySelector("[data-key-detect]");
+  var keyNote = form.querySelector("[data-key-note]");
+  function providerForKey(key) {
+    for (var i = 0; i < select.options.length; i++) {
+      var patterns = (select.options[i].getAttribute("data-key-patterns") || "").split(" ");
+      for (var j = 0; j < patterns.length; j++) {
+        if (patterns[j] && new RegExp(patterns[j]).test(key)) return select.options[i];
+      }
+    }
+    return null;
+  }
+  if (keyInput && select) {
+    keyInput.addEventListener("input", function () {
+      var key = keyInput.value.trim();
+      if (keyNote) keyNote.textContent = "";
+      if (key.length < 8) return;
+      var match = providerForKey(key);
+      if (!match) {
+        if (keyNote) keyNote.textContent = "Key format not recognised (Mistral and DeepInfra keys have no prefix): choose the provider yourself.";
+        return;
+      }
+      if (select.value !== match.value) {
+        select.value = match.value;
+        onProvider();
+      }
+      var input = form.elements["endpoint"];
+      var preset = match.getAttribute("data-default-endpoint") || "";
+      var kept = preset && input && input.value.trim() && input.value.trim() !== preset;
+      if (keyNote) keyNote.textContent = "Key format matches " + match.textContent + ": provider set" +
+        (kept ? "; the endpoint you typed was kept (default " + preset + ")." : (preset ? " and endpoint filled in." : ".")) +
+        " Change them if that is wrong.";
+    });
+  }
 
   button.addEventListener("click", function () {
     var data = new FormData();
